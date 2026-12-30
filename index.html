@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Goldenes Pfännchen 2026/2027</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Playfair Display -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700;800&display=swap" rel="stylesheet" />
+
+  <script>
+let rankingUnlocked = false;
+function ensureRankingHostButton() {
+  if (document.getElementById("unlockRankingBtn")) return;
+  const candidates = Array.from(document.querySelectorAll("button, div, section"));
+  const hostBox = candidates.find(el =>
+    el.textContent && el.textContent.includes("Host") && el.offsetParent !== null
+  );
+  if (!hostBox) return;
+
+  const btn = document.createElement("button");
+  btn.id = "unlockRankingBtn";
+  btn.type = "button";
+  btn.onclick = toggleRankingUnlock;
+  btn.textContent = rankingUnlocked
+    ? "🏆 Rangliste sperren"
+    : "🏆 Rangliste freigeben";
+  hostBox.appendChild(btn);
+}
+
+const MAX_STARS_PER_ENTRY = 3;
+const MAX_TOTAL_STARS = 11;
+
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            serif: ['Playfair Display', 'serif'],
+          },
+          colors: {
+            midnight: '#0b1021',
+            slateDeep: '#131b31',
+            gold: {
+              300: '#f7d774',
+              400: '#eab308',
+              500: '#d4af37',
+              600: '#b38b1d',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background: radial-gradient(circle at top, #182342 0%, #0b1021 55%, #070a14 100%);
+      min-height: 100vh;
+      color: #f8fafc;
+    }
+    .gold-gradient-text {
+      background: linear-gradient(135deg, #fff3b0 0%, #f4c430 45%, #d4af37 70%, #aa7c11 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .gold-border {
+      border: 1px solid rgba(212, 175, 55, 0.35);
+    }
+    .glass-card {
+      background: rgba(19, 27, 49, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(212, 175, 55, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    .confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+    .star-btn {
+      transition: transform 0.15s ease, color 0.15s ease;
+    }
+    .star-btn:hover {
+      transform: scale(1.2);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased selection:bg-gold-500 selection:text-midnight">
+
+  <!-- Konfetti Canvas für die Siegerehrung -->
+  <canvas id="confettiCanvas" class="confetti-canvas"></canvas>
+
+  <!-- Toast Benachrichtigung -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-2xl bg-slateDeep gold-border text-sm font-medium text-gold-300 shadow-2xl transition-all duration-300"></div>
+
+  <!-- Bestätigungs-Modal (ohne Browser confirm/alert) -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="glass-card rounded-3xl p-6 max-w-sm w-full text-center space-y-4">
+      <div class="text-3xl">⚠️</div>
+      <h3 id="confirmTitle" class="font-serif text-xl text-gold-300">Bist du sicher?</h3>
+      <p id="confirmText" class="text-sm text-slate-300"></p>
+      <div class="flex gap-3 pt-2">
+        <button id="confirmCancel" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition">Abbrechen</button>
+        <button id="confirmOk" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold transition">Bestätigen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOST-MODAL -->
+  <div id="hostModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div class="glass-card rounded-3xl p-6 max-w-md w-full space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="font-serif text-2xl gold-gradient-text">Host-Bereich</h3>
+        <button id="closeHostModal" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        Hier kannst du den Einladungscode für eure Silvester-Runde ändern oder die gesamte Challenge (alle Pfännchen & Bewertungen) für einen Neustart zurücksetzen.
+      </p>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-gold-300">Aktueller Einladungscode</label>
+        <div class="flex gap-2">
+          <input id="hostInviteInput" type="text" class="flex-1 px-4 py-2.5 rounded-xl bg-midnight/90 border border-gold-500/40 text-white text-sm focus:outline-none focus:ring-2 focus:ring-gold-400 uppercase" />
+          <button id="saveInviteBtn" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-400 to-gold-600 text-midnight font-semibold text-sm hover:brightness-110 transition">Speichern</button>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-700/70 pt-4 space-y-2">
+        <label class="block text-xs font-semibold uppercase tracking-wider text-red-400">Gefahrenzone</label>
+        <button id="resetChallengeBtn" class="w-full py-2.5 rounded-xl bg-red-900/50 hover:bg-red-800/70 border border-red-500/40 text-red-200 text-sm font-medium transition">
+          🗑️ Alle Pfännchen & Bewertungen löschen
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. EINLADUNGS-GATE / LOGIN SCREEN -->
+  <section id="loginView" class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-7 sm:p-10 max-w-md w-full space-y-6 relative overflow-hidden">
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-gold-300 to-gold-600 text-midnight text-3xl shadow-lg mb-2">
+          🍳
+        </div>
+        <p class="text-xs font-semibold tracking-[0.25em] uppercase text-gold-300">Silvester-Challenge</p>
+        <h1 class="font-serif text-3xl sm:text-4xl font-extrabold gold-gradient-text leading-tight">
+          Goldenes Pfännchen<br />2026/2027
+        </h1>
+        <p class="text-sm text-slate-300 pt-1">
+          Melde dich mit eurem Einladungscode und einem Nickname an, um dein Raclette-Pfännchen einzureichen und abzustimmen!
+        </p>
+      </div>
+
+      <form id="loginForm" class="space-y-4">
+        <div class="space-y-1.5">
+          <label for="inviteCodeInput" class="block text-xs font-semibold uppercase tracking-wider text-gold-300">Einladungscode</label>
+          <input
+            id="inviteCodeInput"
+            type="text"
+            required
+            placeholder="Code eingeben"
+            class="w-full px-4 py-3 rounded-xl bg-midnight/90 border border-gold-500/40 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-gold-400 uppercase"
+          />
+          <p class="text-xs text-slate-400">
+          </p>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="nicknameInput" class="block text-xs font-semibold uppercase tracking-wider text-gold-300">Dein Nickname</label>
+          <input
+            id="nicknameInput"
+            type="text"
+            required
+            maxlength="24"
+            placeholder="z. B. KäseKönigin"
+            class="w-full px-4 py-3 rounded-xl bg-midnight/90 border border-gold-500/40 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-gold-400"
+          />
+        </div>
+
+        <div id="loginError" class="hidden text-xs text-red-300 bg-red-900/40 border border-red-500/40 rounded-xl p-3"></div>
+
+        <button
+          type="submit"
+          class="w-full py-3.5 rounded-xl bg-gradient-to-r from-gold-300 via-gold-400 to-gold-600 text-midnight font-bold text-base shadow-lg hover:brightness-110 active:scale-[0.99] transition"
+        >
+          Jetzt teilnehmen ✨
+        </button>
+      </form>
+
+      <p class="text-center text-[11px] text-slate-400">
+        Privat-Runde für Silvester • Deine Anmeldung wird gespeichert.
+      </p>
+    </div>
+  </section>
+
+  <!-- 2. HAUPT-APP -->
+  <div id="appView" class="hidden min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="sticky top-0 z-40 bg-midnight/85 backdrop-blur-md border-b border-gold-500/20">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="text-2xl">🍳</span>
+          <div>
+            <h1 class="font-serif text-lg sm:text-xl font-bold gold-gradient-text leading-none">Goldenes Pfännchen</h1>
+            <p class="text-[11px] text-slate-400">Silvester 2026/2027</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3">
+          <span class="px-3 py-1.5 rounded-full bg-slateDeep gold-border text-xs font-medium text-gold-300">
+            👤 <span id="currentUserBadge">Gast</span>
+          </span>
+          <button id="openHostBtn" title="Host-Einstellungen" class="p-2 rounded-xl bg-slateDeep hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 transition">
+            ⚙️ Host
+          </button>
+          <button id="logoutBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 transition">
+            Abmelden
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab-Navigation -->
+      <nav class="max-w-6xl mx-auto px-4 pb-2 flex gap-2 overflow-x-auto">
+        <button data-tab="gallery" class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-gradient-to-r from-gold-400 to-gold-600 text-midnight">
+          📸 Galerie & Voting
+        </button>
+        <button data-tab="upload" class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slateDeep text-slate-300 hover:text-white">
+          ➕ Mein Pfännchen hochladen
+        </button>
+        <button data-tab="leaderboard" class="tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slateDeep text-slate-300 hover:text-white">
+          🏆 Rangliste & Sieger
+        </button>
+      </nav>
+    </header>
+
+    <!-- Hauptinhalt -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6 space-y-6">
+
+      <!-- Status / Cloud Hinweis -->
+      <div id="modeBanner" class="hidden text-xs text-center text-slate-300 bg-slateDeep/60 border border-gold-500/20 rounded-xl py-2 px-3"></div>
+
+      <!-- TAB 1: GALERIE & VOTING -->
+      <section id="tab-gallery" class="space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 class="font-serif text-2xl sm:text-3xl gold-gradient-text">Alle Raclette-Pfännchen</h2>
+            <p class="text-sm text-slate-300">Bewerte die Kreationen der anderen mit 1 bis 5 goldenen Sternen (dein eigenes kannst du nicht bewerten).</p>
+          </div>
+          <span id="entryCountBadge" class="text-xs font-medium text-gold-300 bg-slateDeep px-3 py-1.5 rounded-full gold-border w-fit">
+            0 Beiträge
+          </span>
+        </div>
+
+        <div id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+
+        <div id="galleryEmpty" class="hidden glass-card rounded-3xl p-10 text-center space-y-3">
+          <div class="text-5xl">🧀</div>
+          <h3 class="font-serif text-xl text-gold-300">Noch keine Pfännchen hochgeladen!</h3>
+          <p class="text-sm text-slate-300">Sei der oder die Erste und reiche dein Silvester-Pfännchen ein.</p>
+          <button onclick="switchTab('upload')" class="mt-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-400 to-gold-600 text-midnight font-semibold text-sm hover:brightness-110 transition">
+            Jetzt Pfännchen hochladen
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 2: UPLOAD -->
+      <section id="tab-upload" class="hidden max-w-2xl mx-auto">
+        <div class="glass-card rounded-3xl p-6 sm:p-8 space-y-5">
+          <div>
+            <h2 class="font-serif text-2xl sm:text-3xl gold-gradient-text">Mein Pfännchen einreichen</h2>
+            <p class="text-sm text-slate-300">Mach ein leckeres Foto – es wird automatisch für schnelles Laden optimiert.</p>
+          </div>
+
+          <form id="uploadForm" class="space-y-4">
+            <!-- Bild Upload / Vorschau -->
+            <div class="space-y-2">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-gold-300">Foto des Pfännchens *</label>
+              <label for="imageInput" class="block border-2 border-dashed border-gold-500/40 hover:border-gold-400 rounded-2xl p-4 text-center cursor-pointer bg-midnight/60 transition">
+                <input id="imageInput" type="file" accept="image/*" class="hidden" />
+                <div id="uploadPlaceholder" class="py-6 space-y-2">
+                  <div class="text-4xl">📷</div>
+                  <p class="text-sm font-medium text-gold-300">Foto auswählen oder aufnehmen</p>
+                  <p class="text-xs text-slate-400">JPG, PNG oder WebP (wird automatisch komprimiert)</p>
+                </div>
+                <img id="imagePreview" class="hidden max-h-72 mx-auto rounded-xl object-cover shadow-lg" alt="Vorschau deines Raclette-Pfännchens" />
+              </label>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="titleInput" class="block text-xs font-semibold uppercase tracking-wider text-gold-300">Kreativer Titel *</label>
+              <input id="titleInput" type="text" required maxlength="60" placeholder="z. B. Die goldene Käse-Explosion" class="w-full px-4 py-3 rounded-xl bg-midnight/90 border border-gold-500/40 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-gold-400" />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="ingredientsInput" class="block text-xs font-semibold uppercase tracking-wider text-gold-300">Zutaten (optional)</label>
+              <textarea id="ingredientsInput" rows="3" maxlength="200" placeholder="z. B. Raclettekäse, Birne, Walnüsse, Preiselbeeren, Rosmarin" class="w-full px-4 py-3 rounded-xl bg-midnight/90 border border-gold-500/40 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-gold-400"></textarea>
+            </div>
+
+            <button id="submitUploadBtn" type="submit" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-gold-300 via-gold-400 to-gold-600 text-midnight font-bold text-base shadow-lg hover:brightness-110 transition">
+              🚀 Pfännchen veröffentlichen
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 3: RANGLISTE & SIEGER -->
+      <section id="tab-leaderboard" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 class="font-serif text-2xl sm:text-3xl gold-gradient-text">Rangliste & Siegerehrung</h2>
+            <p class="text-sm text-slate-300">Wer holt sich an Silvester das Goldene Pfännchen 2026/2027?</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-xl bg-slateDeep p-1 border border-gold-500/30">
+              <button id="sortTotalBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold-400 text-midnight transition">Gesamtpunkte</button>
+              <button id="sortAvgBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition">Durchschnitt</button>
+            </div>
+            <button id="confettiBtn" class="px-4 py-2 rounded-xl bg-gradient-to-r from-gold-300 to-gold-600 text-midnight text-xs font-bold shadow hover:brightness-110 transition">
+              🎉 Konfetti zünden!
+            </button>
+          </div>
+        </div>
+
+        <!-- Sieger-Podest (Platz 1) -->
+        <div id="winnerSpotlight" class="hidden"></div>
+
+        <!-- Gesamte Rangliste -->
+        <div id="leaderboardList" class="space-y-3"></div>
+      </section>
+    </main>
+
+    <footer class="py-5 text-center text-xs text-slate-500 border-t border-gold-500/10">
+      Goldenes Pfännchen 2026/2027 • Guten Rutsch & guten Appetit! 🥂
+    </footer>
+  </div>
+
+  <!-- Haupt-Logik (Firebase + Fallback auf Demo-In-Memory-Modus) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, getDoc, deleteDoc, getDocs, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Globale Zustände
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'goldenes-pfaennchen-2026';
+    let db = null;
+    let auth = null;
+    let user = null;
+    let useCloud = false;
+
+    let currentInviteCode = 'RACLETTE2026';
+    const HOST_PIN = "Florian"
+    let currentNickname = '';
+    let sortMode = 'total'; // 'total' | 'avg'
+    let compressedImageDataUrl = '';
+    let entries = [];
+    let unsubEntries = null;
+    let unsubConfig = null;
+
+    // UI-Referenzen
+    const loginView = document.getElementById('loginView');
+    const appView = document.getElementById('appView');
+    const loginForm = document.getElementById('loginForm');
+    const loginError = document.getElementById('loginError');
+    const demoCodeHint = document.getElementById('demoCodeHint');
+    const currentUserBadge = document.getElementById('currentUserBadge');
+    const modeBanner = document.getElementById('modeBanner');
+
+    // Toast-Hilfsfunktion
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3200);
+    }
+
+    // Bestätigungs-Modal
+    function askConfirm(title, text) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('confirmModal');
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmText').textContent = text;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          document.getElementById('confirmCancel').onclick = null;
+          document.getElementById('confirmOk').onclick = null;
+          resolve(result);
+        };
+        document.getElementById('confirmCancel').onclick = () => cleanup(false);
+        document.getElementById('confirmOk').onclick = () => cleanup(true);
+      });
+    }
+
+    // Tab-Wechsel (global verfügbar machen)
+    window.switchTab = function(tabName) {
+      document.querySelectorAll('[id^="tab-"]').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-gradient-to-r from-gold-400 to-gold-600 text-midnight'
+          : 'tab-btn flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition bg-slateDeep text-slate-300 hover:text-white';
+      });
+
+      if (tabName === 'leaderboard') renderLeaderboard();
+      if (tabName === 'gallery') renderGallery();
+    };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => window.switchTab(btn.dataset.tab));
+    });
+
+    // Firebase initialisieren (falls Umgebungskonfiguration vorhanden)
+    async function initBackend() {
+      try {
+        if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+          const firebaseConfig = JSON.parse(__firebase_config);
+          const app = initializeApp(firebaseConfig);
+          db = getFirestore(app);
+          auth = getAuth(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          user = auth.currentUser;
+          useCloud = true;
+
+          // Config & Einladungscode live hören
+          const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'settings');
+          unsubConfig = onSnapshot(configRef, (snap) => {
+            if (snap.exists() && snap.data().inviteCode) {
+              currentInviteCode = snap.data().inviteCode.toUpperCase();
+              demoCodeHint.textContent = currentInviteCode;
+              document.getElementById('hostInviteInput').value = currentInviteCode;
+            }
+          }, (err) => console.error('Config-Fehler:', err));
+
+          // Gespeicherten Nickname prüfen
+          const profileRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'me');
+          const profileSnap = await getDoc(profileRef);
+          if (profileSnap.exists() && profileSnap.data().nickname) {
+            currentNickname = profileSnap.data().nickname;
+            enterApp();
+          }
+
+          // Beiträge live laden
+          const entriesRef = collection(db, 'artifacts', appId, 'public', 'data', 'entries');
+          unsubEntries = onSnapshot(entriesRef, (snapshot) => {
+            entries = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+            entries.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            renderGallery();
+            renderLeaderboard();
+          }, (err) => console.error('Entries-Fehler:', err));
+
+          return;
+        }
+      } catch (e) {
+        console.warn('Cloud-Modus nicht verfügbar, nutze lokalen Demo-Modus:', e);
+      }
+
+           document.getElementById('hostInviteInput').value = currentInviteCode;
+    }
+
+    // Login absenden
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+
+      const code = document.getElementById('inviteCodeInput').value.trim().toUpperCase();
+      const nick = document.getElementById('nicknameInput').value.trim();
+
+      if (code !== currentInviteCode) {
+        loginError.textContent = `Falscher Einladungscode! (Tipp: ${currentInviteCode})`;
+        loginError.classList.remove('hidden');
+        return;
+      }
+      if (nick.length < 2) {
+        loginError.textContent = 'Bitte gib einen Nickname mit mindestens 2 Zeichen ein.';
+        loginError.classList.remove('hidden');
+        return;
+      }
+
+      currentNickname = nick;
+
+      if (useCloud && user) {
+        try {
+          const profileRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'me');
+          await setDoc(profileRef, { nickname: nick, joinedAt: Date.now() });
+        } catch (err) {
+          console.error('Profil speichern fehlgeschlagen:', err);
+        }
+      }
+
+      enterApp();
+      showToast(`Willkommen, ${currentNickname}! 🥂`);
+    });
+
+    function enterApp() {
+      currentUserBadge.textContent = currentNickname;
+      loginView.classList.add('hidden');
+      appView.classList.remove('hidden');
+      renderGallery();
+      renderLeaderboard();
+    }
+
+    // Abmelden / Nickname wechseln
+    document.getElementById('logoutBtn').addEventListener('click', async () => {
+      currentNickname = '';
+      if (useCloud && user) {
+        try {
+          const profileRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'me');
+          await deleteDoc(profileRef);
+        } catch (e) {}
+      }
+      appView.classList.add('hidden');
+      loginView.classList.remove('hidden');
+      document.getElementById('nicknameInput').value = '';
+    });
+
+    // Bild auswählen & automatisch komprimieren
+    document.getElementById('imageInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 900;
+          const scale = Math.min(1, maxW / img.width);
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          compressedImageDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          const preview = document.getElementById('imagePreview');
+          preview.src = compressedImageDataUrl;
+          preview.classList.remove('hidden');
+          document.getElementById('uploadPlaceholder').classList.add('hidden');
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Pfännchen hochladen
+    document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('titleInput').value.trim();
+      const ingredients = document.getElementById('ingredientsInput').value.trim();
+
+      if (!compressedImageDataUrl) {
+        showToast('Bitte wähle zuerst ein Foto deines Pfännchens aus! 📷');
+        return;
+      }
+
+      const btn = document.getElementById('submitUploadBtn');
+      btn.disabled = true;
+      btn.textContent = 'Wird hochgeladen...';
+
+      const newEntry = {
+        title,
+        ingredients,
+        author: currentNickname,
+        createdAt: Date.now(),
+        imageUrl: compressedImageDataUrl,
+        votes: {}
+      };
+
+      if (useCloud && user) {
+        try {
+          await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'entries'), newEntry);
+        } catch (err) {
+          console.error('Upload-Fehler:', err);
+          showToast('Fehler beim Hochladen. Bitte versuche es erneut.');
+        }
+      } else {
+        entries.unshift({ id: 'local-' + Date.now(), ...newEntry });
+      }
+
+      // Formular zurücksetzen
+      e.target.reset();
+      compressedImageDataUrl = '';
+      document.getElementById('imagePreview').classList.add('hidden');
+      document.getElementById('uploadPlaceholder').classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = '🚀 Pfännchen veröffentlichen';
+
+      showToast('Dein Pfännchen ist live in der Galerie! 🍳');
+      window.switchTab('gallery');
+    });
+
+    // Hilfsfunktion: Punkte berechnen
+    function calcStats(entry) {
+      const votesObj = entry.votes || {};
+      const values = Object.values(votesObj).map(Number).filter(v => v >= 1 && v <= 5);
+      const count = values.length;
+      const total = values.reduce((a, b) => a + b, 0);
+      const avg = count > 0 ? total / count : 0;
+      return { total, count, avg };
+    }
+
+    // Bewertung abgeben / ändern
+   async function vote(entryId, stars) {
+  const entry = entries.find(e => e.id === entryId);
+  if (!entry) return;
+  if (entry.nickname === currentUser) {
+    alert("Du kannst dein eigenes Pfännchen nicht bewerten 😉");
+    return;
+  }
+
+  // Aktuelle vergebene Sterne dieses Nutzers über alle anderen Einträge zusammenzählen
+  const usedOnOthers = entries.reduce((sum, e) => {
+    if (e.id === entryId) return sum;
+    return sum + Number((e.votes || {})[currentUser] || 0);
+  }, 0);
+
+  if (stars > MAX_STARS_PER_ENTRY) {
+    alert(`Du darfst pro Pfännchen maximal ${MAX_STARS_PER_ENTRY} Sterne vergeben.`);
+    return;
+  }
+
+  if (usedOnOthers + stars > MAX_TOTAL_STARS) {
+    const remaining = Math.max(0, MAX_TOTAL_STARS - usedOnOthers);
+    alert(`Du hast insgesamt nur ${MAX_TOTAL_STARS} Sterne zur Verfügung! Für dieses Pfännchen kannst du noch maximal ${remaining} Stern(e) vergeben.`);
+    return;
+  }
+
+  const updatedVotes = Object.assign({}, entry.votes || {});
+  updatedVotes[currentUser] = stars;
+
+  const { error } = await db
+    .from("entries")
+    .update({ votes: updatedVotes })
+    .eq("id", entryId);
+
+  if (error) {
+    alert("Fehler beim Bewerten: " + error.message);
+  } else {
+    entry.votes = updatedVotes;
+    renderGallery();
+    renderRanking();
+  }
+}
+
+
+    // Galerie rendern
+    function renderGallery() {
+      const grid = document.getElementById('galleryGrid');
+      const empty = document.getElementById('galleryEmpty');
+      document.getElementById('entryCountBadge').textContent = `${entries.length} ${entries.length === 1 ? 'Beitrag' : 'Beiträge'}`;
+
+      if (entries.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      grid.innerHTML = entries.map(entry => {
+        const stats = calcStats(entry);
+        const isOwn = entry.author === currentNickname;
+        const myVote = (entry.votes || {})[currentNickname] || 0;
+        const dateStr = entry.createdAt ? new Date(entry.createdAt).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '';
+
+        const starsHtml = [1, 2, 3].map(n => `
+          <button
+            onclick="rateEntry('${entry.id}', ${n})"
+            class="star-btn text-2xl ${n <= myVote ? 'text-gold-400' : 'text-slate-600 hover:text-gold-300'}"
+            title="${n} Sterne geben"
+          >★</button>
+        `).join('');
+
+        return `
+          <article class="glass-card rounded-3xl overflow-hidden flex flex-col">
+            <div class="relative aspect-[4/3] bg-midnight overflow-hidden">
+              <img src="${entry.imageUrl}" alt="${escapeHtml(entry.title)}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/600x400/131b31/eab308?text=Raclette+Foto'" />
+              <span class="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur text-[11px] font-medium text-gold-300">
+                👤 ${escapeHtml(entry.author)}
+              </span>
+              ${dateStr ? `<span class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/65 text-[11px] text-slate-300">${dateStr} Uhr</span>` : ''}
+            </div>
+
+            <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+              <div>
+                <h3 class="font-serif text-lg font-bold text-white">${escapeHtml(entry.title)}</h3>
+                ${entry.ingredients ? `<p class="text-xs text-slate-300 mt-1 line-clamp-2">🧀 ${escapeHtml(entry.ingredients)}</p>` : ''}
+              </div>
+
+              <div class="space-y-3 pt-2 border-t border-slate-700/60">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-gold-300 font-semibold">🏆 ${stats.total} Punkte</span>
+                  <span class="text-slate-300">Ø ${stats.avg.toFixed(1)} (${stats.count} ${stats.count === 1 ? 'Stimme' : 'Stimmen'})</span>
+                </div>
+
+                ${isOwn
+                  ? `<div class="text-center text-xs text-slate-400 bg-midnight/60 py-2 rounded-xl border border-slate-700/50">Das ist dein eigenes Pfännchen ✨</div>`
+                  : `<div class="flex items-center justify-between bg-midnight/60 px-3 py-1.5 rounded-xl border border-gold-500/20">
+                       <span class="text-[11px] text-slate-300">${myVote ? `Deine Wertung (${myVote}/5):` : 'Jetzt bewerten:'}</span>
+                       <div class="flex gap-0.5">${starsHtml}</div>
+                     </div>`
+                }
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    // Rangliste rendern
+    function renderLeaderboard() {
+      const spotlight = document.getElementById('winnerSpotlight');
+      const list = document.getElementById('leaderboardList');
+
+      if (entries.length === 0) {
+        spotlight.classList.add('hidden');
+        list.innerHTML = `<div class="glass-card rounded-3xl p-8 text-center text-sm text-slate-300">Noch keine Pfännchen für die Rangliste vorhanden.</div>`;
+        return;
+      }
+
+      const ranked = entries.map(e => ({ ...e, stats: calcStats(e) })).sort((a, b) => {
+        if (sortMode === 'avg') {
+          return b.stats.avg - a.stats.avg || b.stats.total - a.stats.total;
+        }
+        return b.stats.total - a.stats.total || b.stats.avg - a.stats.avg;
+      });
+
+      const winner = ranked[0];
+      spotlight.classList.remove('hidden');
+      spotlight.innerHTML = `
+        <div class="glass-card rounded-3xl p-6 sm:p-8 border-2 border-gold-400/70 bg-gradient-to-br from-slateDeep via-midnight to-slateDeep relative overflow-hidden">
+          <div class="flex flex-col sm:flex-row items-center gap-6">
+            <img src="${winner.imageUrl}" alt="${escapeHtml(winner.title)}" class="w-full sm:w-48 h-40 object-cover rounded-2xl border-2 border-gold-400 shadow-xl" onerror="this.src='https://placehold.co/400x300/131b31/eab308?text=Sieger'" />
+            <div class="flex-1 text-center sm:text-left space-y-2">
+              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-400/20 text-gold-300 text-xs font-bold uppercase tracking-wider">
+                🏆 Aktueller Platz 1 • Goldenes Pfännchen
+              </span>
+              <h3 class="font-serif text-2xl sm:text-3xl font-extrabold gold-gradient-text">${escapeHtml(winner.title)}</h3>
+              <p class="text-sm text-slate-200">von <strong class="text-gold-300">${escapeHtml(winner.author)}</strong></p>
+              <div class="flex flex-wrap justify-center sm:justify-start gap-4 pt-2 text-sm">
+                <span class="px-3 py-1 rounded-xl bg-midnight/80 gold-border text-gold-300 font-bold">${winner.stats.total} Gesamtpunkte</span>
+                <span class="px-3 py-1 rounded-xl bg-midnight/80 border border-slate-700 text-slate-200">Ø ${winner.stats.avg.toFixed(2)} Sterne</span>
+                <span class="px-3 py-1 rounded-xl bg-midnight/80 border border-slate-700 text-slate-300">${winner.stats.count} Stimmen</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      list.innerHTML = ranked.map((item, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+        return `
+          <div class="glass-card rounded-2xl p-4 flex items-center gap-4">
+            <div class="w-10 text-center text-xl font-bold text-gold-300">${medal}</div>
+            <img src="${item.imageUrl}" alt="${escapeHtml(item.title)}" class="w-14 h-14 rounded-xl object-cover shrink-0 border border-gold-500/30" onerror="this.src='https://placehold.co/100x100/131b31/eab308?text=Foto'" />
+            <div class="flex-1 min-w-0">
+              <h4 class="font-semibold text-white truncate">${escapeHtml(item.title)}</h4>
+              <p class="text-xs text-slate-400">von ${escapeHtml(item.author)} • ${item.stats.count} Stimmen</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-sm font-bold text-gold-300">${sortMode === 'avg' ? `Ø ${item.stats.avg.toFixed(2)}` : `${item.stats.total} Pkt.`}</div>
+              <div class="text-[11px] text-slate-400">${sortMode === 'avg' ? `${item.stats.total} Pkt.` : `Ø ${item.stats.avg.toFixed(1)}`}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Sortierung umschalten
+    document.getElementById('sortTotalBtn').addEventListener('click', () => {
+      sortMode = 'total';
+      document.getElementById('sortTotalBtn').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold-400 text-midnight transition';
+      document.getElementById('sortAvgBtn').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+      renderLeaderboard();
+    });
+    document.getElementById('sortAvgBtn').addEventListener('click', () => {
+      sortMode = 'avg';
+      document.getElementById('sortAvgBtn').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold-400 text-midnight transition';
+      document.getElementById('sortTotalBtn').className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition';
+      renderLeaderboard();
+    });
+
+    // Host-Bereich
+    const hostModal = document.getElementById('hostModal');
+    document.getElementById('openHostBtn').addEventListener('click', () => {
+const enteredPin = prompt("Host-PIN eingeben:");
+if (enteredPin !== HOST_PIN) {
+  alert("Falscher Host-PIN! Nur der Host hat Zugriff.");
+  return;
+
+
+}
+
+      document.getElementById('hostInviteInput').value = currentInviteCode;
+      hostModal.classList.remove('hidden');
+      hostModal.classList.add('flex');
+    });
+    document.getElementById('closeHostModal').addEventListener('click', () => {
+
+      hostModal.classList.add('hidden');
+      hostModal.classList.remove('flex');
+    });
+
+    document.getElementById('saveInviteBtn').addEventListener('click', async () => {
+      const newCode = document.getElementById('hostInviteInput').value.trim().toUpperCase();
+      if (!newCode) return;
+      currentInviteCode = newCode;
+      demoCodeHint.textContent = currentInviteCode;
+      if (useCloud && user) {
+        try {
+          const configRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'settings');
+          await setDoc(configRef, { inviteCode: newCode }, { merge: true });
+        } catch (err) {
+          console.error(err);
+        }
+      }
+      showToast(`Einladungscode geändert auf: ${newCode}`);
+    });
+
+    document.getElementById('resetChallengeBtn').addEventListener('click', async () => {
+      const ok = await askConfirm('Challenge zurücksetzen?', 'Alle hochgeladenen Pfännchen und Bewertungen werden dauerhaft gelöscht.');
+      if (!ok) return;
+
+      if (useCloud && user) {
+        try {
+          const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'entries'));
+          for (const d of snap.docs) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'entries', d.id));
+          }
+        } catch (err) {
+          console.error(err);
+        }
+      } else {
+        entries = [];
+      }
+      renderGallery();
+      renderLeaderboard();
+      hostModal.classList.add('hidden');
+      hostModal.classList.remove('flex');
+      showToast('Alle Beiträge wurden zurückgesetzt.');
+    });
+
+    // XSS-Schutz
+    function escapeHtml(str = '') {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // Konfetti-Animation
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const ctx = confettiCanvas.getContext('2d');
+    let confettiPieces = [];
+    let confettiActive = false;
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfetti);
+    resizeConfetti();
+
+    function launchConfetti() {
+      const colors = ['#f7d774', '#eab308', '#d4af37', '#ffffff', '#60a5fa'];
+      for (let i = 0; i < 140; i++) {
+        confettiPieces.push({
+          x: Math.random() * confettiCanvas.width,
+          y: Math.random() * -confettiCanvas.height * 0.5,
+          w: 6 + Math.random() * 6,
+          h: 8 + Math.random() * 8,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          vy: 2.5 + Math.random() * 4,
+          vx: (Math.random() - 0.5) * 3,
+          rot: Math.random() * 360,
+          vrot: (Math.random() - 0.5) * 10
+        });
+      }
+      if (!confettiActive) {
+        confettiActive = true;
+        animateConfetti();
+      }
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiPieces.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vrot;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      });
+      confettiPieces = confettiPieces.filter(p => p.y < confettiCanvas.height + 20);
+      if (confettiPieces.length > 0) {
+        requestAnimationFrame(animateConfetti);
+      } else {
+        confettiActive = false;
+      }
+    }
+
+    document.getElementById('confettiBtn').addEventListener('click', () => {
+      launchConfetti();
+      showToast('🎉 Herzlichen Glückwunsch an das Goldene Pfännchen!');
+    });
+    // App starten
+    initBackend();
+  </script>
+</body>
+</html>
+
